@@ -44,9 +44,16 @@ Ask IT to review the exact release hash, publisher signature (once available), a
 
 ### WinGet status
 
-Claude Code Usage Monitor documents a published WinGet package. TokenFuel now has manifest-generation tooling, but **this change does not publish a TokenFuel WinGet package**. Do not expect `winget install tejas20.TokenFuel` to work until the manifests have been submitted and accepted into the WinGet community repository. See the [maintainer steps](releasing.md#windows-signing-and-winget).
+TokenFuel's portable WinGet package has been submitted as [PR #448125](https://github.com/microsoft/winget-pkgs/pull/448125). **Public installation is pending moderator approval and merge.** As of 2026-10-16, all ten WinGet validation checks and the CLA check have passed. The package uses the verified 0.2.0 executable, adds the `tokenfuel` command, and declares `Microsoft.EdgeWebView2Runtime` as a dependency. See the [package status and testing instructions](../distribution/winget/README.md).
 
-WinGet offers a consistent installation route and verifies the manifest's installer hash. It still runs the installer and does not exempt the app from office policy or remove TokenFuel's WebView2 requirement. The other monitor working via WinGet does not prove TokenFuel's executable is approved.
+After acceptance and availability in the public source, install and run with:
+
+```powershell
+winget install --id tejas20.TokenFuel --exact --source winget --scope user
+tokenfuel
+```
+
+WinGet manages this portable executable directly; it does not run TokenFuel's NSIS installer or PowerShell launcher. Its trusted-source download handling differs from a browser download. It still has to satisfy application-control and antivirus policies. WebView2 remains required, and your organisation may control runtime installation. See the [comparison with Claude Code Usage Monitor](windows-distribution-comparison.md).
 
 ## Connect without copying tokens
 

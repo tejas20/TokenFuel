@@ -33,6 +33,7 @@ jobs:
             artifacts/release/v*/*.exe
             artifacts/release/v*/*.zip
             artifacts/release/v*/SHA256SUMS.txt
+            artifacts/release/v*/*.sha256
             artifacts/release/v*/SIGNATURES.json
             artifacts/release/v*/winget/**
           retention-days: 14

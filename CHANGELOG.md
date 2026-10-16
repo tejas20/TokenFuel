@@ -2,9 +2,12 @@
 
 ## Unreleased
 
+- Add a portable WinGet distribution using the executable directly, with a `tokenfuel` command and a WebView2 dependency. Generate 1.12 manifests and publish the unmodified 0.2.0 portable executable for submission #448125; public package acceptance remains pending.
+- Remove stale portable checksums before rebuilding release assets, and verify that each generated checksum matches the packaged executable.
+
 - Catch Windows launcher failures, return a nonzero exit code, and save read-only signature, hash, runtime and policy-event diagnostics; add `Start-TokenFuel.cmd -Diagnose` without downloading or launching.
 - Require signing configuration for release packaging, verify timestamped signatures on both installers and the portable app, and make unsigned CI/test packaging explicit.
-- Generate WinGet manifests from final installer bytes for review and submission. No TokenFuel WinGet package is published by this change.
+- Generate WinGet manifests from final distribution bytes for review and submission. Public package availability remains pending acceptance.
 - Document SmartScreen versus managed-PC execution blocks and the remaining certificate, distribution and office validation steps.
 
 ## 0.2.0 — 2026-10-06

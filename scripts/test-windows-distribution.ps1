@@ -89,12 +89,19 @@ exit $LASTEXITCODE
     $fuelConfig = Get-Content -LiteralPath (Join-Path $fuelRoot 'src-tauri/tauri.conf.json') -Raw | ConvertFrom-Json
     $fuelFixture = Join-Path $fuelTestRoot "TokenFuel_$($fuelConfig.version)_x64-setup.exe"
     Set-Content -LiteralPath $fuelFixture -Value 'final installer fixture' -Encoding ascii
-    & (Join-Path $fuelRoot 'scripts/new-winget-manifest.ps1') -ReleaseDirectory $fuelTestRoot
-    $fuelManifests = Join-Path $fuelTestRoot "winget/manifests/t/tejas20/TokenFuel/$($fuelConfig.version)"
+    & (Join-Path $fuelRoot 'scripts/new-winget-manifest.ps1') -ReleaseDirectory $fuelTestRoot -Distribution Installer
+    $fuelManifests = Join-Path $fuelTestRoot "winget-installer/manifests/t/tejas20/TokenFuel/$($fuelConfig.version)"
     Assert-Fuel (@(Get-ChildItem -LiteralPath $fuelManifests -Filter '*.yaml').Count -eq 3) 'Expected three WinGet manifests.'
     $fuelInstallerManifest = Get-Content -LiteralPath (Join-Path $fuelManifests 'tejas20.TokenFuel.installer.yaml') -Raw
     Assert-Fuel ($fuelInstallerManifest.Contains((Get-FileHash -LiteralPath $fuelFixture).Hash)) 'WinGet hash is not calculated from final installer bytes.'
     Assert-Fuel ($fuelInstallerManifest -match 'Scope: user' -and $fuelInstallerManifest -match 'InstallerType: nullsoft') 'Wrong WinGet installer semantics.'
+    $fuelPortableFixture = Join-Path $fuelTestRoot 'TokenFuel.exe'
+    Set-Content -LiteralPath $fuelPortableFixture -Value 'portable executable fixture' -Encoding ascii
+    & (Join-Path $fuelRoot 'scripts/new-winget-manifest.ps1') -ReleaseDirectory $fuelTestRoot
+    $fuelPortableManifestPath = Join-Path $fuelTestRoot "winget/manifests/t/tejas20/TokenFuel/$($fuelConfig.version)/tejas20.TokenFuel.installer.yaml"
+    $fuelPortableManifest = Get-Content -LiteralPath $fuelPortableManifestPath -Raw
+    Assert-Fuel ($fuelPortableManifest.Contains((Get-FileHash -LiteralPath $fuelPortableFixture).Hash)) 'Portable manifest hash does not match executable bytes.'
+    Assert-Fuel ($fuelPortableManifest -match 'InstallerType: portable' -and $fuelPortableManifest -match 'Commands:\s+- tokenfuel' -and $fuelPortableManifest -match 'Microsoft.EdgeWebView2Runtime') 'Portable WinGet route must include its command alias and WebView2 dependency.'
     # Exercise release verification with mocked signatures/bundlers in an isolated fixture repo.
     # This proves the gate and config forwarding, not real certificate signing.
     $fuelFixtureRoot = Join-Path $fuelTestRoot 'signing-fixture'
@@ -110,6 +117,7 @@ exit $LASTEXITCODE
         $fuelFixtureOut = Join-Path $fuelFixtureRoot "artifacts/release/v$($fuelConfig.version)"
         New-Item -ItemType Directory -Path $fuelFixtureOut -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $fuelFixtureOut 'SHA256SUMS.txt') -Value 'stale checksums'
+        Set-Content -LiteralPath (Join-Path $fuelFixtureOut 'TokenFuel.exe.sha256') -Value 'stale portable checksum'
         $fuelSigningFailure = $null
         try {
             & {
@@ -140,9 +148,15 @@ exit $LASTEXITCODE
         if ($fuelSigningMode -eq 'valid') {
             Assert-Fuel (-not $fuelSigningFailure) "Valid mocked signatures rejected: $fuelSigningFailure"
             Assert-Fuel (Test-Path -LiteralPath (Join-Path $fuelFixtureOut 'SHA256SUMS.txt')) 'Signed packaging did not produce checksums.'
+            $fuelPackagedPortable = Join-Path $fuelFixtureOut 'TokenFuel.exe'
+            $fuelPackagedPortableHash = (Get-FileHash -LiteralPath $fuelPackagedPortable).Hash.ToLowerInvariant()
+            $fuelPackagedPortableSum = (Get-Content -LiteralPath (Join-Path $fuelFixtureOut 'TokenFuel.exe.sha256') -Raw).Trim()
+            Assert-Fuel ($fuelPackagedPortableSum -eq "$fuelPackagedPortableHash  TokenFuel.exe") 'Portable checksum does not cover the final packaged executable.'
+            Assert-Fuel ($fuelPackagedPortableHash -eq (Get-FileHash -LiteralPath (Join-Path $fuelFixtureRoot 'target/release/tokenfuel.exe')).Hash.ToLowerInvariant()) 'Portable executable differs from the built app.'
         } else {
             Assert-Fuel ($fuelSigningFailure -match 'signature|signing certificate') "Expected signature rejection ($fuelSigningMode): $fuelSigningFailure"
             Assert-Fuel (-not (Test-Path -LiteralPath (Join-Path $fuelFixtureOut 'SHA256SUMS.txt'))) 'Failed signing left stale checksums.'
+            Assert-Fuel (-not (Test-Path -LiteralPath (Join-Path $fuelFixtureOut 'TokenFuel.exe.sha256'))) 'Failed signing left a stale portable checksum.'
         }
     }
     Write-Host 'PASS: launcher cache, no-launch diagnostics, access-denied reporting, tamper rejection, signing gates/config forwarding, and WinGet hashes.'

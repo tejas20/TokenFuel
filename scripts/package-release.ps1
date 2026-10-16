@@ -27,7 +27,7 @@ try {
     $fuelOut = Join-Path $fuelRoot "artifacts/release/v$fuelVersion"
     New-Item -ItemType Directory -Force -Path $fuelOut | Out-Null
     # A failed rebuild must not leave old attestations beside partially replaced assets.
-    foreach ($fuelMetadata in @('SHA256SUMS.txt', 'SIGNATURES.json')) {
+    foreach ($fuelMetadata in @('SHA256SUMS.txt', 'SIGNATURES.json', 'TokenFuel.exe.sha256')) {
         $fuelMetadataPath = Join-Path $fuelOut $fuelMetadata
         if (Test-Path -LiteralPath $fuelMetadataPath) { Remove-Item -LiteralPath $fuelMetadataPath -Force }
     }
@@ -76,6 +76,8 @@ try {
     }
     $fuelSignatures | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $fuelOut 'SIGNATURES.json') -Encoding UTF8
     if ($AllowUnsigned) { Write-Warning 'Unsigned test packaging: not certified for managed Windows deployment.' }
+    # WinGet manages a portable executable directly, without running NSIS or our launcher.
+    Copy-Item -LiteralPath (Join-Path $fuelStage 'TokenFuel.exe') -Destination (Join-Path $fuelOut 'TokenFuel.exe') -Force
     $fuelZip = Join-Path $fuelOut "TokenFuel_${fuelVersion}_x64-portable.zip"
     Compress-Archive -Path (Join-Path $fuelStage '*') -DestinationPath $fuelZip -Force
     $fuelSums = foreach ($fuelFile in (Get-ChildItem -LiteralPath $fuelOut -File | Where-Object { $_.Extension -in '.exe','.zip' } | Sort-Object Name)) {
@@ -86,6 +88,8 @@ try {
         "$fuelHash  $($fuelFile.Name)"
     }
     $fuelSums | Set-Content -LiteralPath (Join-Path $fuelOut 'SHA256SUMS.txt') -Encoding ascii
+    $fuelPortableSum = $fuelSums | Where-Object { $_ -match '  TokenFuel\.exe$' }
+    $fuelPortableSum | Set-Content -LiteralPath (Join-Path $fuelOut 'TokenFuel.exe.sha256') -Encoding ascii
     & (Join-Path $PSScriptRoot 'new-winget-manifest.ps1') -ReleaseDirectory $fuelOut
     Write-Output $fuelOut
 } finally { Pop-Location }
