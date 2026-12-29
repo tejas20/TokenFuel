@@ -27,8 +27,9 @@ struct Sqlite3Backup {
     _private: [u8; 0],
 }
 
-#[cfg(windows)]
-#[link(name = "winsqlite3", kind = "raw-dylib")]
+#[cfg(any(windows, target_os = "macos"))]
+#[cfg_attr(windows, link(name = "winsqlite3", kind = "raw-dylib"))]
+#[cfg_attr(target_os = "macos", link(name = "sqlite3"))]
 unsafe extern "C" {
     fn sqlite3_open_v2(
         filename: *const c_char,
@@ -96,7 +97,7 @@ impl Drop for Statement {
 }
 
 impl Connection {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn open_read_only(path: &Path) -> Result<Self, String> {
         let filename = CString::new(path.to_string_lossy().as_bytes())
             .map_err(|_| "SQLite path contains null byte.".to_string())?;
@@ -123,7 +124,7 @@ impl Connection {
         Ok(Self { raw })
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn open_in_memory() -> Result<Self, String> {
         let filename = CString::new(":memory:").unwrap();
         let mut raw = ptr::null_mut();
@@ -146,7 +147,7 @@ impl Connection {
         Ok(Self { raw })
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn backup_from(&self, source: &Connection) -> Result<(), String> {
         let main = CString::new("main").unwrap();
         let backup =
@@ -164,7 +165,7 @@ impl Connection {
         Ok(())
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn prepare(&self, sql: &str) -> Result<Statement, String> {
         let c_sql = CString::new(sql).map_err(|_| "SQL contains null byte.")?;
         let mut raw = ptr::null_mut();
@@ -184,7 +185,7 @@ impl Connection {
 
 /// Query an optional text value safely from a local SQLite database (such as Cursor's state.vscdb).
 /// Handles WAL mode and database concurrency using a busy timeout and in-memory backup fallback.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub fn query_optional_text(path: &Path, sql: &str, param: &str) -> Result<Option<String>, String> {
     if !path.is_file() {
         return Ok(None);
@@ -203,7 +204,7 @@ pub fn query_optional_text(path: &Path, sql: &str, param: &str) -> Result<Option
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn query_optional_text(
     _path: &Path,
     _sql: &str,
@@ -212,7 +213,7 @@ pub fn query_optional_text(
     Err("winsqlite is supported only on Windows.".into())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn query_single_param(conn: &Connection, sql: &str, param: &str) -> Result<Option<String>, String> {
     let stmt = conn.prepare(sql)?;
     let c_param = CString::new(param).map_err(|_| "Param contains null byte.")?;
@@ -241,12 +242,12 @@ fn query_single_param(conn: &Connection, sql: &str, param: &str) -> Result<Optio
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests {
     use super::*;
 
     #[test]
-    fn windows_sqlite_reader_binds_keys_and_cannot_write_to_the_source() {
+    fn sqlite_reader_binds_keys_and_cannot_write_to_the_source() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("state.vscdb");
         let filename = CString::new(path.to_str().unwrap()).unwrap();

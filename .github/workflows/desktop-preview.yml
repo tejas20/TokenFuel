@@ -1,0 +1,47 @@
+name: Desktop preview
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@11.19.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - run: cargo test --workspace --locked
+      - run: pnpm tauri build --bundles app
+      - name: Prepare ad-hoc test build
+        run: |
+          app=target/release/bundle/macos/TokenFuel.app
+          codesign --force --sign - "$app"
+          codesign --verify --strict --deep "$app"
+          ditto -c -k --keepParent "$app" TokenFuel-macOS-preview.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TokenFuel-macOS-preview
+          path: TokenFuel-macOS-preview.zip
+          retention-days: 14
+  msix-layout:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate the package layout with a test identity and known release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.0 --repo tejas20/TokenFuel --pattern TokenFuel.exe
+          if ((Get-FileHash TokenFuel.exe).Hash -ne '719B93276A05809C866315CF04FB33B2A43E6FB61466516354EF48C75D4CEC1A') { throw 'Unexpected release hash' }
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'MakeAppx not found' }
+          $env:PATH = "$($sdk.DirectoryName);$env:PATH"
+          node distribution/store/package.mjs TokenFuel.exe Test.TokenFuel CN=Test "Test Publisher"

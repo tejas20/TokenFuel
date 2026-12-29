@@ -4,7 +4,7 @@
 
 **0.2.0 Windows release:** these downloads include the reviewed widget cleanup: Menu → Refresh → Move controls, vertical controls for multiple providers, horizontal controls for one provider or a focused account, simplified menus and details, and removal of ring view and quota pinning. See the [changelog](CHANGELOG.md).
 
-A Windows desktop widget for remaining AI subscription allowances. Maintained by [@tejas20](https://github.com/tejas20); MIT licensed. A compact widget shows each account's reported quota windows as separate percentages and bars. Click a provider for reset countdowns and connection details, or focus one account in a narrower bar. It includes separate account/workspace pools, tray controls, remembered position, optional startup and threshold alerts.
+A desktop widget for remaining AI subscription allowances on Windows and macOS (preview). Maintained by [@tejas20](https://github.com/tejas20); MIT licensed. A compact widget shows each account's reported quota windows as separate percentages and bars. Click a provider for reset countdowns and connection details, or focus one account in a narrower bar. It includes separate account/workspace pools, tray controls, remembered position, optional startup and threshold alerts.
 
 ## Widget preview
 
@@ -26,6 +26,10 @@ These screenshots show the updated 0.2.0 frontend with fictional sample data. Th
 
 ## Install and run
 
+**macOS preview** — [Build the menu bar widget](docs/macos.md) from the same source tree.
+
+**WinGet** — Install the Windows x64 portable version with `winget install --id tejas20.TokenFuel --exact --source winget --scope user`. Quit existing copies first. See the [Microsoft Store packaging guide](distribution/store/README.md) for the separate MSIX work.
+
 **Recommended: download the Windows installer.** No Git, GitHub CLI, Rust, Node, pnpm or Python is needed to run the prebuilt app.
 
 1. Open [TokenFuel releases](https://github.com/tejas20/TokenFuel/releases).
@@ -38,7 +42,7 @@ Requires Windows 10/11 x64. The installer installs for the current user and incl
 
 See the [installation guide](docs/installation.md) for checksums, updates, access troubleshooting and the optional launcher.
 
-**Office PCs:** published 0.2.0 binaries are unsigned. SmartScreen warnings and command-line "Access is denied" need separate diagnosis. In an updated checkout, run `.\Start-TokenFuel.cmd -Diagnose` to inspect the cached app without launching or downloading it. See [managed Windows troubleshooting](docs/installation.md#smartscreen-or-access-is-denied-on-an-office-pc). An installer-free portable WinGet package has been submitted as [PR #448125](https://github.com/microsoft/winget-pkgs/pull/448125); the public installation command is pending review and merge. See [WinGet status](distribution/winget/README.md).
+**Office PCs:** published 0.2.0 binaries are unsigned. SmartScreen warnings and command-line "Access is denied" need separate diagnosis. In an updated checkout, run `.\Start-TokenFuel.cmd -Diagnose` to inspect the cached app without launching or downloading it. See [managed Windows troubleshooting](docs/installation.md#smartscreen-or-access-is-denied-on-an-office-pc). See [WinGet installation and upgrades](distribution/winget/README.md).
 
 ### Optional: start the public release from a checkout
 

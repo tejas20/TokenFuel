@@ -439,7 +439,7 @@ export default function App() {
         <div className="preview-label">
           {demo
             ? "Sample data"
-            : "Browser preview · use Windows app to connect"}
+            : "Browser preview · use desktop app to connect"}
         </div>
       )}
       {detailAccount && (
@@ -601,7 +601,9 @@ export default function App() {
                 {
                   {
                     opaque: "Opaque background",
-                    startup: "Start with Windows",
+                    startup: navigator.platform.startsWith("Mac")
+                      ? "Open at login"
+                      : "Start with Windows",
                     alerts: "Alerts at 20% and 10%",
                     snapToEdges: "Snap to edges",
                     alwaysOnTop: "Always on top",
@@ -867,8 +869,8 @@ export function AccountEditor({
           draft.connection === a.connection && (
             <>
               <p className="hint">
-                Optional account secret, protected by Windows Credential
-                Manager. Save the account first.
+                Optional account secret, protected by the system credential
+                store. Save the account first.
               </p>
 
               <div className="edit-row">
@@ -881,7 +883,7 @@ export function AccountEditor({
                       fontSize: "0.85em",
                     }}
                   >
-                    <span>🔒 Secret saved in Credential Manager</span>
+                    <span>🔒 Secret saved in system credential store</span>
                     <button
                       type="button"
                       onClick={async () => {

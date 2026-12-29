@@ -15,7 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tokenfuel-core = { path = "../crates/tokenfuel-core" }
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
@@ -30,3 +30,6 @@ uuid = { version = "1", features = ["v4"] }
 keyring = { version = "3", features = ["windows-native"] }
 tempfile = "3"
 base64 = "0.22"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }

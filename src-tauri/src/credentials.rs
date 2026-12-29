@@ -1,7 +1,10 @@
+#[cfg(windows)]
 use std::ffi::c_void;
 
+#[cfg(windows)]
 const CRED_TYPE_GENERIC: u32 = 1;
 
+#[cfg(windows)]
 #[repr(C)]
 struct CredentialW {
     flags: u32,
@@ -120,6 +123,7 @@ unsafe fn credential_secret(credential: &CredentialW) -> Option<String> {
 }
 
 /// Secrets decode from UTF-8 or UTF-16LE.
+#[cfg(any(windows, test))]
 pub fn decode_secret(bytes: &[u8]) -> Option<String> {
     if bytes.is_empty() {
         return None;
@@ -161,7 +165,7 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// TokenFuel account secret persistence in Windows Credential Manager.
+/// TokenFuel account secret persistence in the system credential store.
 pub fn save_account_secret(account_id: &str, secret: &str) -> Result<(), String> {
     let entry = keyring::Entry::new("TokenFuel", account_id)
         .map_err(|e| format!("Credential Manager unavailable: {e}"))?;
@@ -178,7 +182,7 @@ pub fn read_account_secret(account_id: &str) -> Option<String> {
 
 pub fn delete_account_secret(account_id: &str) -> Result<(), String> {
     let entry = keyring::Entry::new("TokenFuel", account_id)
-        .map_err(|_| "Windows Credential Manager unavailable.")?;
+        .map_err(|_| "System credential store unavailable.")?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err("Could not delete the saved account secret from Credential Manager.".into()),

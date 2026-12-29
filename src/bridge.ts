@@ -419,6 +419,6 @@ export async function command<T = void>(
     const acc = preview.accounts.find((a) => a.id === args.id);
     if (acc) acc.hasCustomSecret = false;
   } else if (name === "open_provider" || name === "set_manual")
-    throw Error("This connection needs the Windows app.");
+    throw Error("This connection needs the desktop app.");
   return undefined as T;
 }

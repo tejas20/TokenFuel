@@ -86,34 +86,73 @@ pub async fn fetch(app: &AppHandle, account: &Account) -> Result<Snapshot, Failu
     }
 }
 
+// Map the existing provider locations without changing the process environment.
+fn provider_directory(name: &str) -> Option<std::ffi::OsString> {
+    #[cfg(target_os = "macos")]
+    match name {
+        "USERPROFILE" => return std::env::var_os("HOME"),
+        "APPDATA" | "LOCALAPPDATA" => {
+            return std::env::var_os("HOME").map(|home| {
+                PathBuf::from(home)
+                    .join("Library/Application Support")
+                    .into_os_string()
+            });
+        }
+        _ => {}
+    }
+    std::env::var_os(name)
+}
+
+#[cfg(target_os = "macos")]
+const CODEX_BINARY: &str = "codex";
+#[cfg(not(target_os = "macos"))]
+const CODEX_BINARY: &str = "codex.exe";
+
 pub fn codex_path(account: &Account) -> Option<PathBuf> {
     if let Some(path) = &account.cli_path {
         let p = PathBuf::from(path);
         if p.is_file()
             && p.file_name()
-                .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case("codex.exe"))
+                .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case(CODEX_BINARY))
         {
             return Some(p);
         }
         return None;
     }
+    // Finder launches do not inherit the shell's PATH.
+    #[cfg(target_os = "macos")]
+    for dir in [
+        "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin",
+        "/Applications/Codex.app/Contents/Resources",
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ] {
+        if let Some(path) = codex_in_directory(std::path::Path::new(dir)) {
+            return Some(path);
+        }
+    }
     for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-        if let Some(p) = codex_in_directory(&dir) {
+        if dir.is_absolute()
+            && let Some(p) = codex_in_directory(&dir)
+        {
             return Some(p);
         }
     }
     for dir in [
-        std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("npm")),
-        std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join(".local/bin")),
+        provider_directory("APPDATA").map(|p| PathBuf::from(p).join("npm")),
+        provider_directory("USERPROFILE").map(|p| PathBuf::from(p).join(".local/bin")),
     ]
     .into_iter()
     .flatten()
     {
-        if let Some(p) = codex_in_directory(&dir) {
+        if dir.is_absolute()
+            && let Some(p) = codex_in_directory(&dir)
+        {
             return Some(p);
         }
     }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+    #[cfg(windows)]
+    if let Some(local) = provider_directory("LOCALAPPDATA") {
         let dir = PathBuf::from(local).join("OpenAI/Codex/bin");
         if dir.join("codex.exe").is_file() {
             return Some(dir.join("codex.exe"));
@@ -131,6 +170,12 @@ pub fn codex_path(account: &Account) -> Option<PathBuf> {
 }
 
 fn codex_in_directory(dir: &std::path::Path) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let path = dir.join(CODEX_BINARY);
+        path.is_file().then_some(path)
+    }
+    #[cfg(not(target_os = "macos"))]
     [
         "codex.exe",
         "node_modules/@openai/codex/vendor/x86_64-pc-windows-msvc/codex/codex.exe",
@@ -178,7 +223,7 @@ fn discover_with(config: &mut crate::config::Config, present: impl Fn(&Account) 
 
 fn local_source_present(account: &Account) -> bool {
     let file = |root: &str, relative: &str| {
-        std::env::var_os(root).is_some_and(|p| PathBuf::from(p).join(relative).is_file())
+        provider_directory(root).is_some_and(|p| PathBuf::from(p).join(relative).is_file())
     };
     let env = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
     match account.connection {
@@ -230,7 +275,7 @@ fn claude_credentials_path(account: &Account) -> Option<PathBuf> {
                 .map(|p| PathBuf::from(p).join(".credentials.json"))
         })
         .or_else(|| {
-            std::env::var_os("USERPROFILE")
+            provider_directory("USERPROFILE")
                 .map(|p| PathBuf::from(p).join(".claude/.credentials.json"))
         })
 }
@@ -239,13 +284,26 @@ pub async fn codex(account: &Account) -> Result<Snapshot, Failure> {
     let exe = codex_path(account).ok_or_else(|| {
         Failure::new(
             Status::Unavailable,
-            "Install the official Codex CLI or set its codex.exe path in connection settings.",
+            "Install the official Codex CLI or set its executable path in connection settings.",
         )
     })?;
-    let mut command = Command::new(exe);
+    let mut command = Command::new(&exe);
+    #[cfg(target_os = "macos")]
+    if let Some(dir) = exe.parent()
+        && dir.is_absolute()
+    {
+        // npm launchers use /usr/bin/env node.
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        if let Ok(path) = std::env::join_paths(
+            std::iter::once(dir.to_owned()).chain(std::env::split_paths(&path)),
+        ) {
+            command.env("PATH", path);
+        }
+    }
     command
         .args([
             "app-server",
+            #[cfg(not(target_os = "macos"))]
             "--stdio",
             "-c",
             "analytics.enabled=false",
@@ -337,16 +395,12 @@ pub async fn claude(account: &Account) -> Result<Snapshot, Failure> {
         )
     })?;
     let token=value.pointer("/claudeAiOauth/accessToken").and_then(Value::as_str).ok_or_else(||Failure::new(Status::LoginRequired,"Claude subscription OAuth credentials were not found. API keys do not reveal subscription usage."))?;
-    let entry = keyring::Entry::new("TokenFuel", &account.id).map_err(|_| {
-        Failure::new(
-            Status::Unavailable,
-            "Windows Credential Manager unavailable.",
-        )
-    })?;
+    let entry = keyring::Entry::new("TokenFuel", &account.id)
+        .map_err(|_| Failure::new(Status::Unavailable, "System credential store unavailable."))?;
     entry.set_password(token).map_err(|_| {
         Failure::new(
             Status::Unavailable,
-            "Could not protect the Claude session in Credential Manager.",
+            "Could not protect the Claude session in the system credential store.",
         )
     })?;
     let client = reqwest::Client::builder()
@@ -481,14 +535,14 @@ pub async fn opencode(account: &Account) -> Result<Snapshot, Failure> {
         if let Ok(p) = std::env::var("OPENCODE_GO_CONFIG_FILE") {
             candidates.push(PathBuf::from(p));
         }
-        if let Ok(app_data) = std::env::var("APPDATA") {
+        if let Some(app_data) = provider_directory("APPDATA") {
             candidates.push(
                 PathBuf::from(app_data)
                     .join("opencode-go")
                     .join("config.json"),
             );
         }
-        if let Ok(home) = std::env::var("USERPROFILE") {
+        if let Some(home) = provider_directory("USERPROFILE") {
             let home_p = PathBuf::from(home);
             candidates.push(
                 home_p
@@ -635,7 +689,7 @@ fn cursor_state_db_path(account: &Account) -> Option<PathBuf> {
             return Some(path);
         }
     }
-    let app_data = std::env::var_os("APPDATA")?;
+    let app_data = provider_directory("APPDATA")?;
     let path = PathBuf::from(app_data)
         .join("Cursor")
         .join("User")
@@ -726,7 +780,7 @@ fn grok_auth_path(account: &Account) -> Option<PathBuf> {
             return Some(path);
         }
     }
-    let user_profile = std::env::var_os("USERPROFILE")?;
+    let user_profile = provider_directory("USERPROFILE")?;
     let path = PathBuf::from(user_profile).join(".grok").join("auth.json");
     path.is_file().then_some(path)
 }
@@ -902,9 +956,9 @@ fn gh_cli_credentials() -> Vec<crate::credentials::StoredCredential> {
 fn copilot_file_credentials() -> Vec<(String, String)> {
     let mut out = Vec::new();
     let dirs = [
-        std::env::var_os("USERPROFILE")
+        provider_directory("USERPROFILE")
             .map(|u| PathBuf::from(u).join(".config").join("github-copilot")),
-        std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("github-copilot")),
+        provider_directory("LOCALAPPDATA").map(|l| PathBuf::from(l).join("github-copilot")),
     ];
     for dir in dirs.into_iter().flatten() {
         for file in ["hosts.json", "apps.json"] {
@@ -1216,15 +1270,15 @@ fn read_antigravity_token_data(account: &Account) -> Option<AntigravityCreds> {
 
     // 4. File credentials
     let file_dirs = [
-        std::env::var_os("USERPROFILE")
+        provider_directory("USERPROFILE")
             .map(|u| PathBuf::from(u).join(".antigravity").join("auth.json")),
-        std::env::var_os("USERPROFILE").map(|u| {
+        provider_directory("USERPROFILE").map(|u| {
             PathBuf::from(u)
                 .join(".config")
                 .join("antigravity")
                 .join("auth.json")
         }),
-        std::env::var_os("LOCALAPPDATA")
+        provider_directory("LOCALAPPDATA")
             .map(|l| PathBuf::from(l).join("antigravity").join("auth.json")),
     ];
     for opt in file_dirs.into_iter().flatten() {
@@ -1266,7 +1320,7 @@ fn read_antigravity_token_data(account: &Account) -> Option<AntigravityCreds> {
 
 fn installed_antigravity_oauth_clients() -> Vec<(String, String)> {
     let mut paths = Vec::new();
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+    if let Some(local) = provider_directory("LOCALAPPDATA") {
         let local = PathBuf::from(local);
         paths.push(local.join("Programs/Antigravity/resources/bin/language_server.exe"));
         paths.push(local.join("agy/bin/agy.exe"));
@@ -1793,13 +1847,16 @@ mod tests {
     fn codex_discovery_finds_native_and_npm_binaries() {
         let dir = tempfile::tempdir().unwrap();
         assert!(codex_in_directory(dir.path()).is_none());
-        let npm = dir
-            .path()
-            .join("node_modules/@openai/codex/vendor/x86_64-pc-windows-msvc/codex/codex.exe");
-        std::fs::create_dir_all(npm.parent().unwrap()).unwrap();
-        std::fs::write(&npm, []).unwrap();
-        assert_eq!(codex_in_directory(dir.path()), Some(npm));
-        let native = dir.path().join("codex.exe");
+        #[cfg(windows)]
+        {
+            let npm = dir
+                .path()
+                .join("node_modules/@openai/codex/vendor/x86_64-pc-windows-msvc/codex/codex.exe");
+            std::fs::create_dir_all(npm.parent().unwrap()).unwrap();
+            std::fs::write(&npm, []).unwrap();
+            assert_eq!(codex_in_directory(dir.path()), Some(npm));
+        }
+        let native = dir.path().join(CODEX_BINARY);
         std::fs::write(&native, []).unwrap();
         assert_eq!(codex_in_directory(dir.path()), Some(native));
     }

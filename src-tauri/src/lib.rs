@@ -105,8 +105,7 @@ fn apply_preferences(app: &tauri::AppHandle, config: &mut Config) {
     };
     if result.is_err() {
         config.settings_issues.push(
-            "Start with Windows is saved but Windows could not apply it. Try changing it again."
-                .into(),
+            "Startup preference saved but could not be applied. Try changing it again.".into(),
         );
     }
 }
@@ -732,6 +731,8 @@ pub fn run() {
             snap_window
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let path = app.path().app_config_dir()?.join("config.json");
             let mut config = config::read(&path).map_err(std::io::Error::other)?;
             providers::discover(&mut config);

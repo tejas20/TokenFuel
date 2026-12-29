@@ -44,9 +44,9 @@ Ask IT to review the exact release hash, publisher signature (once available), a
 
 ### WinGet status
 
-TokenFuel's portable WinGet package has been submitted as [PR #448125](https://github.com/microsoft/winget-pkgs/pull/448125). **Public installation is pending moderator approval and merge.** As of 2026-10-16, all ten WinGet validation checks and the CLA check have passed. The package uses the verified 0.2.0 executable, adds the `tokenfuel` command, and declares `Microsoft.EdgeWebView2Runtime` as a dependency. See the [package status and testing instructions](../distribution/winget/README.md).
+Microsoft merged [PR #448125](https://github.com/microsoft/winget-pkgs/pull/448125) on 2026-12-05. The package uses the verified 0.2.0 executable, adds the `tokenfuel` command, and declares `Microsoft.EdgeWebView2Runtime` as a dependency. See the [package status and testing instructions](../distribution/winget/README.md).
 
-After acceptance and availability in the public source, install and run with:
+Install and run from PowerShell
 
 ```powershell
 winget install --id tejas20.TokenFuel --exact --source winget --scope user
